@@ -1,6 +1,6 @@
-# VirtualBox Lab : Routeur Linux & Supervision Zabbix 7.0 LTS
+# VirtualBox Lab : Routeur Linux, Supervision Zabbix 7.0 LTS & Services Web
 
-Ce dépôt documente la mise en place pas à pas d'un **laboratoire d'infrastructure réseau virtualisé et isolé** sous VirtualBox, simulant un environnement d'entreprise réel avec un routeur Linux fait maison, un serveur de supervision Zabbix et des machines clientes surveillées.
+Ce dépôt documente la mise en place pas à pas d'un **laboratoire d'infrastructure réseau virtualisé et isolé** sous VirtualBox, simulant un environnement d'entreprise réel avec un routeur Linux fait maison, un serveur de supervision Zabbix 7.0 LTS, des machines clientes supervisées et un suivi applicatif.
 
 ---
 
@@ -35,11 +35,11 @@ Le laboratoire repose sur un réseau interne complètement isolé du monde exté
 | **VM Routeur** | Passerelle & NAT | `enp0s3` <br> `enp0s8` | NAT <br> Réseau Interne | `10.0.2.15` (DHCP) <br> `20.0.0.10` | - <br> - |
 | **VM Zabbix** | Serveur de supervision | `eth0` | Réseau Interne | `20.0.0.20` | `20.0.0.10` |
 | **VM Admin** | Console Web / Test | `Ethernet` | Réseau Interne | `20.0.0.30` | `20.0.0.10` |
-| **VM Client** | Machine supervisée | `enp0s3` | Réseau Interne | `20.0.0.40` | `20.0.0.10` |
+| **VM Client** | Machine supervisée & Web | `enp0s3` | Réseau Interne | `20.0.0.40` | `20.0.0.10` |
 
 ---
 
-## 🚀 Guide d'Installation Étape par Étape
+## 🚀 Guide d'Installation & Configuration Étape par Étape
 
 ### 1. Configuration du Routeur Linux (Debian 12)
 Sur la machine routeur disposant de deux cartes réseau (`enp0s3` pour le NAT et `enp0s8` pour le réseau interne en `20.0.0.10`) :
@@ -68,9 +68,9 @@ Sur la machine routeur disposant de deux cartes réseau (`enp0s3` pour le NAT et
 ### 2. Installation de Zabbix 7.0 LTS (Serveur)
 Sur la VM Serveur Zabbix (`20.0.0.20`) :
 
-* **Ajout du dépôt officiel Zabbix :**
+* **Ajout du dépôt officiel Zabbix (en forçant IPv4 avec `-4`) :**
   ```bash
-  wget https://repo.zabbix.com/zabbix/7.0/debian/pool/main/z/zabbix-release/zabbix-release_latest_7.0+debian12_all.deb
+  wget -4 https://repo.zabbix.com/zabbix/7.0/debian/pool/main/z/zabbix-release/zabbix-release_latest_7.0+debian12_all.deb
   sudo dpkg -i zabbix-release_latest_7.0+debian12_all.deb
   sudo apt update
   ```
@@ -108,25 +108,25 @@ Sur la VM Serveur Zabbix (`20.0.0.20`) :
 
 ---
 
-### 3. Installation de l'Agent Zabbix sur les Clients
-Sur chaque machine à surveiller (ex: `Debian-Client-01` sur l'IP `20.0.0.40`) :
+### 3. Déploiement de l'Agent Zabbix & Supervision d'un Client Debian
+Sur la machine cliente `Debian-Client-01` (`20.0.0.40`) :
 
-* **Installer le dépôt et l'agent :**
+* **Installation de l'agent Zabbix (avec l'option `-4`) :**
   ```bash
-  wget https://repo.zabbix.com/zabbix/7.0/debian/pool/main/z/zabbix-release/zabbix-release_latest_7.0+debian12_all.deb
+  wget -4 https://repo.zabbix.com/zabbix/7.0/debian/pool/main/z/zabbix-release/zabbix-release_latest_7.0+debian12_all.deb
   sudo dpkg -i zabbix-release_latest_7.0+debian12_all.deb
   sudo apt update
   sudo apt install zabbix-agent -y
   ```
 
-* **Configurer l'agent (`/etc/zabbix/zabbix_agentd.conf`) :**
+* **Configuration de l'agent (`/etc/zabbix/zabbix_agentd.conf`) :**
   ```text
   Server=20.0.0.20
   ServerActive=20.0.0.20
   Hostname=Debian-Client-01
   ```
 
-* **Démarrer l'agent :**
+* **Démarrage et activation du service :**
   ```bash
   sudo systemctl restart zabbix-agent
   sudo systemctl enable zabbix-agent
@@ -134,8 +134,30 @@ Sur chaque machine à surveiller (ex: `Debian-Client-01` sur l'IP `20.0.0.40`) :
 
 ---
 
+### 4. Supervision Applicative (Serveur Web Apache2)
+Pour superviser un service web sur la machine cliente :
+
+* **Installation et activation d'Apache2 :**
+  ```bash
+  sudo apt update && sudo apt install apache2 -y
+  sudo a2enmod status
+  sudo systemctl restart apache2
+  ```
+
+* **Association du template dans Zabbix :**
+  Dans l'interface web Zabbix (`Data collection` > `Hosts` > `Debian-Client-01`), ajouter le template **`Apache by Zabbix agent`**. Les métriques d'accès, de trafic et d'état du serveur web remontent automatiquement dans *Latest data*.
+
+---
+
+### 5. Tableaux de Bord & Alertes
+* **Tableaux de bord personnalisés :** Création de widgets graphiques dédiés pour suivre en temps réel la charge CPU, la mémoire RAM et les performances web.
+* **Gestion des alertes & pannes :** Simulation de coupures d'agent (`sudo systemctl stop zabbix-agent`) pour valider les déclencheurs (*triggers*) et l'affichage des problèmes critiques dans `Monitoring` > `Problems`.
+* **Notifications par e-mail :** Configuration des médias et des actions de notification dans Zabbix pour l'envoi d'alertes en cas d'incident critique.
+
+---
+
 ## 🔑 Accès & Identifiants par défaut
 
-* **Interface Web Zabbix :** `http://20.0.0.20/zabbix` (depuis la VM Windows)
+* **Interface Web Zabbix :** `http://20.0.0.20/zabbix` (depuis la VM Windows d'administration)
 * **Identifiant par défaut :** `Admin` *(Attention à la majuscule !)*
 * **Mot de passe par défaut :** `zabbix`
